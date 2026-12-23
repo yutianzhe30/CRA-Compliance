@@ -1,0 +1,24 @@
+# Build artifacts
+build/
+dist/
+out/
+*.tar.gz
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Generated audit / check outputs
+reports/
+cra-report.json
+build-manifest.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

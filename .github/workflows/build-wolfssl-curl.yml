@@ -1,0 +1,77 @@
+name: Build wolfSSL + libcurl and Run CRA Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "handson-project/wolfssl-curl/**"
+      - ".github/workflows/build-wolfssl-curl.yml"
+  pull_request:
+    paths:
+      - "handson-project/wolfssl-curl/**"
+      - ".github/workflows/build-wolfssl-curl.yml"
+  workflow_dispatch:
+    inputs:
+      wolfssl_tag:
+        description: "wolfSSL Git tag to build"
+        default: "v5.9.6-stable"
+        required: false
+      curl_version:
+        description: "curl release version to build"
+        default: "8.24.0"
+        required: false
+      tls13_only:
+        description: "Build wolfSSL with TLS 1.3 only (--disable-tlsv12)"
+        type: boolean
+        default: false
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    env:
+      WOLFSSL_TAG: ${{ inputs.wolfssl_tag || 'v5.9.6-stable' }}
+      CURL_VERSION: ${{ inputs.curl_version || '8.24.0' }}
+      CRA_TLS13_ONLY: ${{ inputs.tls13_only && '1' || '0' }}
+      WORK_ROOT: ${{ github.workspace }}/build/wolfssl-curl
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake libtool make gcc pkg-config \
+            zlib1g-dev libzstd-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python checker dependencies
+        run: pip install -r handson-project/wolfssl-curl/checker/requirements.txt
+
+      - name: Run checker unit tests
+        run: python -m unittest discover -s handson-project/wolfssl-curl/checker -v
+
+      - name: Build wolfSSL and libcurl
+        run: bash handson-project/wolfssl-curl/build.sh
+
+      - name: Run CRA compliance checker against wolfSSL + curl build
+        run: |
+          mkdir -p reports
+          python handson-project/wolfssl-curl/checker/cra_curl_check.py \
+            --curl "${WORK_ROOT}/install/bin/curl" \
+            --expect-backend wolfSSL \
+            --json-report reports/cra-report.json
+
+      - name: Upload build manifest and CRA compliance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wolfssl-curl-cra-evidence
+          path: |
+            build/wolfssl-curl/build-manifest.json
+            reports/cra-report.json
